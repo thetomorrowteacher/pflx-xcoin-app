@@ -12,7 +12,8 @@ import {
   CoinSubmission,
   mockStartupStudios,
   StartupStudio,
-  earnXCWithTax
+  earnXCWithTax,
+  getMockCohorts
 } from "../../lib/data";
 import { applyPlayerImages } from "../../lib/playerImages";
 import { playReward, playSuccess, playClick, playDelete } from "../../lib/sounds";
@@ -29,7 +30,11 @@ export default function ManageCoinsPage() {
   const [categories, setCategories] = useState<CoinCategory[]>(COIN_CATEGORIES);
   const [editingCoin, setEditingCoin] = useState<{catIndex: number, coinIndex: number, coin: Coin} | null>(null);
   const [isAdding, setIsAdding] = useState<number | null>(null); // Category index
-  const [grantTarget, setGrantTarget] = useState<{playerId: string, coin: Coin, amount: number} | null>(null);
+  const [grantTarget, setGrantTarget] = useState<{playerIds: string[], coin: Coin, amount: number} | null>(null);
+  // Grant window search + cohort filter (restored 10 Nov — these declarations were lost when the repo was rebuilt on 8 Oct,
+  // which crashed the page with "grantSearch is not defined" whenever Grant was pressed).
+  const [grantSearch, setGrantSearch] = useState("");
+  const [grantCohortFilter, setGrantCohortFilter] = useState("all");
   const [newCoinImage, setNewCoinImage] = useState<string>(""); // base64 for new coin image
   const [newSponsorType, setNewSponsorType] = useState<"player" | "studio" | "none">("none");
   const [newSponsorId, setNewSponsorId] = useState("");
@@ -54,6 +59,14 @@ export default function ManageCoinsPage() {
   }, [router]);
 
   if (!user) return null;
+
+  const grantCohorts = getMockCohorts().filter(Boolean).sort();
+  const grantQuery = grantSearch.trim().toLowerCase();
+  const filteredGrantPlayers = mockUsers
+    .filter(u => u.role === "player")
+    .filter(u => grantCohortFilter === "all" || u.cohort === grantCohortFilter)
+    .filter(u => !grantQuery || (u.name || "").toLowerCase().includes(grantQuery) || (u.brandName || "").toLowerCase().includes(grantQuery))
+    .sort((a, b) => (a.brandName || a.name || "").localeCompare(b.brandName || b.name || ""));
 
   const handleDelete = (catIdx: number, coinIdx: number) => {
     if (!confirm("Are you sure you want to delete this coin?")) return;
