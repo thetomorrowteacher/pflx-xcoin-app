@@ -35,6 +35,8 @@ export default function RootLayout({
         src="https://pflx-pathway-portal.vercel.app/pflx-app-bootstrap.js"
         strategy="beforeInteractive"
       />
+      {/* Reality Warp skins from PFLX (PFLX patch 313): tttps-hub/pflx-skin.js */}
+      <Script id="pflx-skin" src="https://thetomorrowteacher.github.io/tttps-hub/pflx-skin.js" data-app="xcoin" strategy="afterInteractive" />
       <body>
         <StoreProvider>
           {children}
