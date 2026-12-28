@@ -9,6 +9,7 @@ import { saveGamePeriods, savePflxRanks } from "../../lib/store";
 import { bootstrapPflxSSOFromURL } from "../../lib/ssoBootstrap";
 import { saveAndToast } from "../../lib/saveToast";
 import { compressImage, compressBannerImage } from "../../lib/imageUtils";
+import { getToken } from "../../lib/pflxAuth";
 
 export default function AdminSettings() {
   const router = useRouter();
@@ -33,14 +34,12 @@ export default function AdminSettings() {
 
   // ── Integration settings state ─────────────────────────────────────────────
   const [intLoading, setIntLoading] = useState(false);
-  const [slackWebhookUrl, setSlackWebhookUrl] = useState("");
-  const [discordWebhookUrl, setDiscordWebhookUrl] = useState("");
-  const [discordBotToken, setDiscordBotToken] = useState("");
+  // Where each key is: "server", "old" or "". Never the key itself.
+  const [connKeys, setConnKeys] = useState<Record<string, string>>({});
   const [discordPublicKey, setDiscordPublicKey] = useState("");
   const [discordGuildId, setDiscordGuildId] = useState("");
   const [discordChannelId, setDiscordChannelId] = useState("");
   const [discordScanChannelId, setDiscordScanChannelId] = useState("");
-  const [slackBotToken, setSlackBotToken] = useState("");
   const [slackScanChannelId, setSlackScanChannelId] = useState("");
   const [scanAutoApprove, setScanAutoApprove] = useState(false);
   const [scanRunning, setScanRunning] = useState(false);
@@ -74,12 +73,9 @@ export default function AdminSettings() {
   // Load integration settings on mount
   useEffect(() => {
     fetch("/api/notify-settings").then(r => r.json()).then(cfg => {
-      if (cfg.slackWebhookUrl) setSlackWebhookUrl(cfg.slackWebhookUrl);
-      if (cfg.discordWebhookUrl) setDiscordWebhookUrl(cfg.discordWebhookUrl);
-      if (cfg.discordBotToken) setDiscordBotToken(cfg.discordBotToken);
+      if (cfg.keys) setConnKeys(cfg.keys);
       if (cfg.discordPublicKey) setDiscordPublicKey(cfg.discordPublicKey);
       if (cfg.discordScanChannelId) setDiscordScanChannelId(cfg.discordScanChannelId);
-      if (cfg.slackBotToken) setSlackBotToken(cfg.slackBotToken);
       if (cfg.slackScanChannelId) setSlackScanChannelId(cfg.slackScanChannelId);
       if (cfg.scanAutoApprove !== undefined) setScanAutoApprove(cfg.scanAutoApprove);
       if (cfg.discordGuildId) setDiscordGuildId(cfg.discordGuildId);
@@ -95,12 +91,12 @@ export default function AdminSettings() {
     try {
       const res = await fetch("/api/notify-settings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-pflx-token": getToken() },
         body: JSON.stringify({
-          slackWebhookUrl, discordWebhookUrl, discordBotToken, discordPublicKey,
+          discordPublicKey,
           discordGuildId, discordChannelId, slackChannel,
           mentionAdmins, enabledEvents,
-          discordScanChannelId, slackBotToken, slackScanChannelId, scanAutoApprove,
+          discordScanChannelId, slackScanChannelId, scanAutoApprove,
         }),
       });
       if (res.ok) {
@@ -108,27 +104,44 @@ export default function AdminSettings() {
         showToast("Integration settings saved!", "success");
         setIntSaved(true);
         setTimeout(() => setIntSaved(false), 3000);
-      } else throw new Error();
-    } catch {
+      } else throw new Error((await res.json().catch(() => ({}))).error || "");
+    } catch (e: any) {
       playError && playError();
-      showToast("Failed to save integration settings", "error");
+      showToast(e?.message || "Failed to save integration settings", "error");
     }
     setIntLoading(false);
   };
 
   const testWebhook = async (platform: "slack" | "discord") => {
-    const url = platform === "slack" ? slackWebhookUrl : discordWebhookUrl;
-    if (!url) { showToast(`No ${platform} webhook URL configured`, "error"); return; }
+    const name = platform === "slack" ? "Slack" : "Discord";
     try {
-      const payload = platform === "slack"
-        ? { blocks: [{ type: "header", text: { type: "plain_text", text: "🧪 PFLX Test Notification", emoji: true } }, { type: "section", text: { type: "mrkdwn", text: "If you see this, your Slack integration is working! 🎉" } }, { type: "context", elements: [{ type: "mrkdwn", text: `PFLX X-Coin System • ${new Date().toLocaleString()}` }] }] }
-        : { embeds: [{ title: "🧪 PFLX Test Notification", description: "If you see this, your Discord integration is working! 🎉", color: 0x00d4ff, footer: { text: "PFLX X-Coin System" }, timestamp: new Date().toISOString() }] };
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      if (res.ok) { playReward && playReward(); showToast(`${platform === "slack" ? "Slack" : "Discord"} test sent!`, "success"); }
-      else throw new Error();
+      const res = await fetch("/api/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-pflx-token": getToken() },
+        body: JSON.stringify({ test: true, only: platform }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (d[platform]) { playReward && playReward(); showToast(`${name} test sent!`, "success"); }
+      else showToast(d.error || `${name} did not take the message. Check its posting link in the server settings.`, "error");
     } catch {
-      showToast(`${platform === "slack" ? "Slack" : "Discord"} webhook failed — check URL`, "error");
+      showToast(`${name} test failed. Check your connection and try again.`, "error");
     }
+  };
+
+  // One line that says where a key is. Keys are typed only into the server settings.
+  const keyNote = (label: string, field: string, setting: string, color: string) => {
+    const at = connKeys[field];
+    return (
+      <div style={{ marginBottom: "14px" }}>
+        <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color, letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>{label}</label>
+        <p style={{ margin: 0, fontSize: "13px", color: at === "server" ? "#22c55e" : at === "old" ? "#f59e0b" : "rgba(255,255,255,0.6)", lineHeight: 1.6 }}>
+          {at === "server" ? "On the server." : at === "old" ? "Using the old key. Replace it with a new one." : "Not set up yet."}
+        </p>
+        <p style={{ margin: "4px 0 0", fontSize: "11px", color: "rgba(255,255,255,0.45)", lineHeight: 1.6 }}>
+          Add it in Vercel, under Settings, Environment Variables, as <code>{setting}</code>, then redeploy X-Coin.
+        </p>
+      </div>
+    );
   };
 
   const toggleEvent = (eventId: string) => {
@@ -865,20 +878,11 @@ export default function AdminSettings() {
             <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "18px" }}>
               <span style={{ fontSize: "24px" }}>💬</span>
               <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 800, color: "#00d4ff" }}>Slack Integration</h3>
-              {slackWebhookUrl && <span style={{ marginLeft: "auto", fontSize: "11px", padding: "3px 10px", borderRadius: "8px", background: "rgba(34,197,94,0.12)", color: "#22c55e", fontWeight: 700 }}>CONNECTED</span>}
+              {connKeys.slackWebhookUrl && <span style={{ marginLeft: "auto", fontSize: "11px", padding: "3px 10px", borderRadius: "8px", background: "rgba(34,197,94,0.12)", color: "#22c55e", fontWeight: 700 }}>CONNECTED</span>}
             </div>
 
-            <div style={{ marginBottom: "14px" }}>
-              <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "rgba(0,212,255,0.7)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>Webhook URL</label>
-              <input
-                type="url"
-                placeholder="https://hooks.slack.com/services/..."
-                value={slackWebhookUrl}
-                onChange={e => setSlackWebhookUrl(e.target.value)}
-                style={{ width: "100%", padding: "10px 14px", borderRadius: "10px", background: "rgba(0,0,0,0.3)", border: "1px solid rgba(0,212,255,0.15)", color: "white", fontSize: "13px", fontFamily: "monospace", outline: "none", boxSizing: "border-box" }}
-              />
-              <p style={{ margin: "6px 0 0", fontSize: "10px", color: "rgba(255,255,255,0.25)" }}>Create at: Slack App → Incoming Webhooks → Add New Webhook to Workspace</p>
-            </div>
+            {keyNote("Posting link", "slackWebhookUrl", "SLACK_WEBHOOK_URL", "rgba(0,212,255,0.7)")}
+
 
             <div style={{ marginBottom: "14px" }}>
               <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "rgba(0,212,255,0.7)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>Channel Override</label>
@@ -893,8 +897,8 @@ export default function AdminSettings() {
 
             <button
               onClick={() => testWebhook("slack")}
-              disabled={!slackWebhookUrl}
-              style={{ padding: "8px 20px", borderRadius: "8px", border: "1px solid rgba(0,212,255,0.3)", background: "rgba(0,212,255,0.08)", color: "#00d4ff", fontSize: "12px", fontWeight: 700, cursor: slackWebhookUrl ? "pointer" : "not-allowed", opacity: slackWebhookUrl ? 1 : 0.4 }}
+              disabled={!connKeys.slackWebhookUrl}
+              style={{ padding: "8px 20px", borderRadius: "8px", border: "1px solid rgba(0,212,255,0.3)", background: "rgba(0,212,255,0.08)", color: "#00d4ff", fontSize: "12px", fontWeight: 700, cursor: connKeys.slackWebhookUrl ? "pointer" : "not-allowed", opacity: connKeys.slackWebhookUrl ? 1 : 0.4 }}
             >
               🧪 Send Test Notification
             </button>
@@ -905,31 +909,14 @@ export default function AdminSettings() {
             <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "18px" }}>
               <span style={{ fontSize: "24px" }}>🎮</span>
               <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 800, color: "#a78bfa" }}>Discord Integration</h3>
-              {discordWebhookUrl && <span style={{ marginLeft: "auto", fontSize: "11px", padding: "3px 10px", borderRadius: "8px", background: "rgba(34,197,94,0.12)", color: "#22c55e", fontWeight: 700 }}>CONNECTED</span>}
+              {connKeys.discordWebhookUrl && <span style={{ marginLeft: "auto", fontSize: "11px", padding: "3px 10px", borderRadius: "8px", background: "rgba(34,197,94,0.12)", color: "#22c55e", fontWeight: 700 }}>CONNECTED</span>}
             </div>
 
-            <div style={{ marginBottom: "14px" }}>
-              <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "rgba(167,139,250,0.7)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>Webhook URL (for notifications)</label>
-              <input
-                type="url"
-                placeholder="https://discord.com/api/webhooks/..."
-                value={discordWebhookUrl}
-                onChange={e => setDiscordWebhookUrl(e.target.value)}
-                style={{ width: "100%", padding: "10px 14px", borderRadius: "10px", background: "rgba(0,0,0,0.3)", border: "1px solid rgba(167,139,250,0.15)", color: "white", fontSize: "13px", fontFamily: "monospace", outline: "none", boxSizing: "border-box" }}
-              />
-              <p style={{ margin: "6px 0 0", fontSize: "10px", color: "rgba(255,255,255,0.25)" }}>Server Settings → Integrations → Webhooks → New Webhook</p>
-            </div>
+            {keyNote("Posting link", "discordWebhookUrl", "DISCORD_WEBHOOK_URL", "rgba(167,139,250,0.7)")}
 
-            <div style={{ marginBottom: "14px" }}>
-              <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "rgba(167,139,250,0.7)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>Bot Token (for slash commands)</label>
-              <input
-                type="password"
-                placeholder="Your Discord bot token..."
-                value={discordBotToken}
-                onChange={e => setDiscordBotToken(e.target.value)}
-                style={{ width: "100%", padding: "10px 14px", borderRadius: "10px", background: "rgba(0,0,0,0.3)", border: "1px solid rgba(167,139,250,0.15)", color: "white", fontSize: "13px", fontFamily: "monospace", outline: "none", boxSizing: "border-box" }}
-              />
-            </div>
+
+            {keyNote("Bot key", "discordBotToken", "DISCORD_BOT_TOKEN", "rgba(167,139,250,0.7)")}
+
 
             <div style={{ marginBottom: "14px" }}>
               <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "rgba(167,139,250,0.7)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>Public Key (required for slash commands)</label>
@@ -968,8 +955,8 @@ export default function AdminSettings() {
 
             <button
               onClick={() => testWebhook("discord")}
-              disabled={!discordWebhookUrl}
-              style={{ padding: "8px 20px", borderRadius: "8px", border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.08)", color: "#a78bfa", fontSize: "12px", fontWeight: 700, cursor: discordWebhookUrl ? "pointer" : "not-allowed", opacity: discordWebhookUrl ? 1 : 0.4 }}
+              disabled={!connKeys.discordWebhookUrl}
+              style={{ padding: "8px 20px", borderRadius: "8px", border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.08)", color: "#a78bfa", fontSize: "12px", fontWeight: 700, cursor: connKeys.discordWebhookUrl ? "pointer" : "not-allowed", opacity: connKeys.discordWebhookUrl ? 1 : 0.4 }}
             >
               🧪 Send Test Notification
             </button>
@@ -1099,17 +1086,8 @@ export default function AdminSettings() {
             </div>
 
             {/* Slack bot token + scan channel */}
-            <div style={{ marginBottom: "14px" }}>
-              <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "rgba(34,197,94,0.7)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>Slack Bot Token (for reading messages)</label>
-              <input
-                type="password"
-                placeholder="xoxb-..."
-                value={slackBotToken}
-                onChange={e => setSlackBotToken(e.target.value)}
-                style={{ width: "100%", padding: "10px 14px", borderRadius: "10px", background: "rgba(0,0,0,0.3)", border: "1px solid rgba(34,197,94,0.15)", color: "white", fontSize: "13px", fontFamily: "monospace", outline: "none", boxSizing: "border-box" }}
-              />
-              <p style={{ margin: "6px 0 0", fontSize: "10px", color: "rgba(255,255,255,0.25)" }}>Slack App → OAuth & Permissions → Bot User OAuth Token (needs channels:history, users:read scopes)</p>
-            </div>
+            {keyNote("Slack bot key", "slackBotToken", "SLACK_BOT_TOKEN", "rgba(34,197,94,0.7)")}
+
 
             <div style={{ marginBottom: "14px" }}>
               <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "rgba(34,197,94,0.7)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>Slack Scan Channel ID</label>

@@ -1,6 +1,7 @@
 // ─── PFLX Notification Service ────────────────────────────────────
-// Sends notifications to Slack and Discord via webhooks.
-// Webhook URLs are stored in Supabase (app_data key: "notificationSettings").
+// Pages hand the news to /api/notify, which posts it to Slack and Discord.
+// The keys and posting links stay on the server (see connectionKeys.ts).
+import { getToken } from "./pflxAuth";
 
 export interface NotificationPayload {
   event: NotificationEvent;
@@ -30,8 +31,6 @@ export type NotificationEvent =
   | "custom";
 
 export interface NotificationSettings {
-  slackWebhookUrl?: string;
-  discordWebhookUrl?: string;
   enabledEvents: NotificationEvent[];
   slackChannel?: string; // Override channel (if webhook supports it)
   mentionAdmins?: boolean;
@@ -74,7 +73,7 @@ const EVENT_EMOJIS: Record<NotificationEvent, string> = {
 };
 
 // ─── Format for Slack ─────────────────────────────────────────────
-function formatSlackPayload(notif: NotificationPayload) {
+export function formatSlackPayload(notif: NotificationPayload) {
   const emoji = notif.emoji || EVENT_EMOJIS[notif.event] || "📢";
   const color = notif.color || EVENT_COLORS[notif.event] || "#00d4ff";
 
@@ -123,7 +122,7 @@ function formatSlackPayload(notif: NotificationPayload) {
 }
 
 // ─── Format for Discord ───────────────────────────────────────────
-function formatDiscordPayload(notif: NotificationPayload) {
+export function formatDiscordPayload(notif: NotificationPayload) {
   const emoji = notif.emoji || EVENT_EMOJIS[notif.event] || "📢";
   const color = parseInt((notif.color || EVENT_COLORS[notif.event] || "#00d4ff").replace("#", ""), 16);
 
@@ -151,60 +150,20 @@ function formatDiscordPayload(notif: NotificationPayload) {
 }
 
 // ─── Send notification to all configured platforms ────────────────
-export async function sendNotification(notif: NotificationPayload, settings?: NotificationSettings): Promise<{ slack: boolean; discord: boolean }> {
-  const result = { slack: false, discord: false };
-
-  // Load settings from Supabase if not provided
-  let cfg = settings;
-  if (!cfg) {
-    try {
-      const res = await fetch("/api/notify-settings");
-      if (res.ok) cfg = await res.json();
-    } catch {
-      console.warn("[PFLX Notify] Could not load notification settings");
-    }
+export async function sendNotification(notif: NotificationPayload): Promise<{ slack: boolean; discord: boolean; error?: string }> {
+  try {
+    const res = await fetch("/api/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-pflx-token": getToken() },
+      body: JSON.stringify(notif),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) console.warn("[PFLX Notify] Not sent:", res.status, d.error || "");
+    return { slack: !!d.slack, discord: !!d.discord, error: d.error };
+  } catch (err) {
+    console.warn("[PFLX Notify] Not sent:", err);
+    return { slack: false, discord: false, error: "Could not reach the server." };
   }
-
-  if (!cfg) return result;
-
-  // Check if this event is enabled
-  if (cfg.enabledEvents && cfg.enabledEvents.length > 0 && !cfg.enabledEvents.includes(notif.event)) {
-    return result;
-  }
-
-  // Send to Slack
-  if (cfg.slackWebhookUrl) {
-    try {
-      const payload = formatSlackPayload(notif);
-      const res = await fetch(cfg.slackWebhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      result.slack = res.ok;
-      if (!res.ok) console.warn("[PFLX Notify] Slack webhook failed:", res.status);
-    } catch (err) {
-      console.warn("[PFLX Notify] Slack webhook error:", err);
-    }
-  }
-
-  // Send to Discord
-  if (cfg.discordWebhookUrl) {
-    try {
-      const payload = formatDiscordPayload(notif);
-      const res = await fetch(cfg.discordWebhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      result.discord = res.ok;
-      if (!res.ok) console.warn("[PFLX Notify] Discord webhook failed:", res.status);
-    } catch (err) {
-      console.warn("[PFLX Notify] Discord webhook error:", err);
-    }
-  }
-
-  return result;
 }
 
 // ─── Convenience helpers for common events ────────────────────────

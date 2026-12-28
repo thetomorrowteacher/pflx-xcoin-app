@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { withKeys } from "../../lib/connectionKeys";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || "https://hyxiagexyptzvetqjmnj.supabase.co",
@@ -260,12 +261,12 @@ export async function POST(req: Request) {
     // Load settings
     const { data: settingsRow } = await supabase
       .from("app_data").select("data").eq("key", "notificationSettings").single();
-    const settings = settingsRow?.data || {};
+    const settings = withKeys(settingsRow?.data);
 
     const autoApprove = settings.scanAutoApprove ?? false;
     const discordBotToken = settings.discordBotToken || "";
     const discordScanChannelId = settings.discordScanChannelId || settings.discordChannelId || "";
-    const slackBotToken = settings.slackBotToken || process.env.SLACK_BOT_TOKEN || "";
+    const slackBotToken = settings.slackBotToken || "";
     const slackScanChannelId = settings.slackScanChannelId || "";
 
     // Load users for matching
@@ -287,7 +288,7 @@ export async function POST(req: Request) {
     if (allMessages.length === 0) {
       return NextResponse.json({
         success: true,
-        message: "No messages to scan. Check channel IDs and tokens in Settings → Integrations.",
+        message: "No messages to scan. Check the channel IDs in Settings → Integrations, and that the Slack and Discord keys are in the server settings.",
         recommendations: [],
         scannedMessages: 0,
       });
