@@ -1,5 +1,5 @@
 // Centralized data store — bridges mock data ↔ Supabase persistence
-// On first load: pull from Supabase. If empty, seed with mock defaults.
+// On first load: pull from Supabase. If empty, show the defaults without saving them.
 // On every mutation: update in-memory + save to Supabase.
 
 import { loadAllData, saveData, DataKey } from "./persistence";
@@ -8,7 +8,7 @@ import * as D from "./data";
 let _initialized = false;
 let _loading = false;
 let _initPromise: Promise<void> | null = null;
-let _needsSeed = false; // True if Supabase was genuinely empty on first load
+let _needsSeed = false; // Never set now: an empty read must not push defaults to the cloud
 let _loadFailed = false; // True if Supabase load errored — prevent auto-save from overwriting
 
 // ─── Load progress (0–100) for the loading bar ───────────────────
@@ -93,9 +93,6 @@ export async function initStore(): Promise<void> {
         const pflxKeys = ['users','checkpoints','tasks','jobs','transactions','modifiers','coinCategories'];
         const hasData = pflxKeys.some(k => all[k] && Array.isArray(all[k]) && all[k].length > 0);
 
-        // Track whether this app has ever had real data (prevents re-seeding after data loss)
-        const everInitialized = typeof window !== "undefined" && localStorage.getItem("pflx_ever_initialized") === "1";
-
         if (hasData) {
           // Mark that real data has been loaded at least once
           if (typeof window !== "undefined") localStorage.setItem("pflx_ever_initialized", "1");
@@ -127,57 +124,10 @@ export async function initStore(): Promise<void> {
           }
           console.log("[store] ✓ Loaded", Object.keys(all).length, "collections from Supabase");
         } else {
-          // Supabase returned empty — try loading from bundled seed-data.json
-          console.warn("[store] ⚠ Supabase returned empty — loading from seed-data.json fallback...");
-          setProgress(70, "Loading backup data...");
-          try {
-            const seedRes = await fetch("/seed-data.json");
-            if (seedRes.ok) {
-              const seedAll = await seedRes.json() as Record<string, unknown[]>;
-              const seedSplice: [string, () => void][] = [
-                ["users",             () => { if (seedAll.users?.length)             D.mockUsers.splice(0, D.mockUsers.length, ...(seedAll.users as any[])); }],
-                ["checkpoints",       () => { if (seedAll.checkpoints?.length)       D.mockCheckpoints.splice(0, D.mockCheckpoints.length, ...(seedAll.checkpoints as any[])); }],
-                ["tasks",             () => { if (seedAll.tasks?.length)             D.mockTasks.splice(0, D.mockTasks.length, ...(seedAll.tasks as any[])); }],
-                ["jobs",              () => { if (seedAll.jobs?.length)              D.mockJobs.splice(0, D.mockJobs.length, ...(seedAll.jobs as any[])); }],
-                ["transactions",      () => { if (seedAll.transactions?.length)      D.mockTransactions.splice(0, D.mockTransactions.length, ...(seedAll.transactions as any[])); }],
-                ["modifiers",         () => { if (seedAll.modifiers?.length)         D.mockModifiers.splice(0, D.mockModifiers.length, ...(seedAll.modifiers as any[])); }],
-                ["playerModifiers",   () => { if (seedAll.playerModifiers?.length)   D.mockPlayerModifiers.splice(0, D.mockPlayerModifiers.length, ...(seedAll.playerModifiers as any[])); }],
-                ["pflxRanks",         () => { if (seedAll.pflxRanks?.length)         D.mockPflxRanks.splice(0, D.mockPflxRanks.length, ...(seedAll.pflxRanks as any[])); }],
-                ["gamePeriods",       () => { if (seedAll.gamePeriods?.length)       D.mockGamePeriods.splice(0, D.mockGamePeriods.length, ...(seedAll.gamePeriods as any[])); }],
-                ["submissions",       () => { if (seedAll.submissions?.length)       D.mockSubmissions.splice(0, D.mockSubmissions.length, ...(seedAll.submissions as any[])); }],
-                ["playerDeals",       () => { if (seedAll.playerDeals?.length)       D.mockPlayerDeals.splice(0, D.mockPlayerDeals.length, ...(seedAll.playerDeals as any[])); }],
-                ["startupStudios",    () => { if (seedAll.startupStudios?.length)    D.mockStartupStudios.splice(0, D.mockStartupStudios.length, ...(seedAll.startupStudios as any[])); }],
-                ["studioInvestments", () => { if (seedAll.studioInvestments?.length) D.mockStudioInvestments.splice(0, D.mockStudioInvestments.length, ...(seedAll.studioInvestments as any[])); }],
-                ["projects",          () => { if (seedAll.projects?.length)          D.mockProjects.splice(0, D.mockProjects.length, ...(seedAll.projects as any[])); }],
-                ["coinCategories",    () => { if (seedAll.coinCategories?.length)    D.COIN_CATEGORIES.splice(0, D.COIN_CATEGORIES.length, ...(seedAll.coinCategories as any[])); }],
-                ["trades",            () => { if (seedAll.trades?.length)            D.mockTrades.splice(0, D.mockTrades.length, ...(seedAll.trades as any[])); }],
-                ["investments",       () => { if (seedAll.investments?.length)       D.mockInvestments.splice(0, D.mockInvestments.length, ...(seedAll.investments as any[])); }],
-                ["cohortGroups",      () => { if (seedAll.cohortGroups?.length)      D.mockCohortGroups.splice(0, D.mockCohortGroups.length, ...(seedAll.cohortGroups as any[])); }],
-                ["projectPitches",    () => { if (seedAll.projectPitches?.length)    D.mockProjectPitches.splice(0, D.mockProjectPitches.length, ...(seedAll.projectPitches as any[])); }],
-                ["communityContributions", () => { if (seedAll.communityContributions?.length) D.mockCommunityContributions.splice(0, D.mockCommunityContributions.length, ...(seedAll.communityContributions as any[])); }],
-              ];
-              for (const [, fn] of seedSplice) fn();
-              console.log("[store] ✓ Loaded seed-data.json fallback with", Object.keys(seedAll).length, "collections");
-              // ONLY push seed data to Supabase if this is a truly fresh install
-              // (no `pflx_ever_initialized` localStorage flag yet). For returning
-              // users where the cloud only LOOKS empty (network blip, race),
-              // we use the seed for in-memory display but never write it back —
-              // otherwise a transient read failure would overwrite real user
-              // data with stale mocks (which is what bit MC tasks/jobs).
-              _needsSeed = !everInitialized;
-              if (_needsSeed) {
-                setProgress(85, "Restoring data to cloud...");
-              } else {
-                console.warn("[store] Seed loaded for display only — NOT pushing to cloud because this user has been initialized before (preserves real data through transient empty reads)");
-              }
-            } else {
-              console.warn("[store] seed-data.json fetch failed:", seedRes.status);
-              _needsSeed = !everInitialized;
-            }
-          } catch (seedErr) {
-            console.warn("[store] seed-data.json fallback failed:", seedErr);
-            _needsSeed = !everInitialized;
-          }
+          // Supabase returned empty. Show the built-in defaults for this visit and
+          // never save them, so a brief empty read cannot overwrite the real data.
+          console.warn("[store] ⚠ Supabase returned empty — showing defaults, saving is off for this visit");
+          _loadFailed = true;
         }
 
         setProgress(100, "Ready");
