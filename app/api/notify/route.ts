@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { withKeys } from "../../lib/connectionKeys";
 import { requireHost } from "../../lib/serverAuth";
-import { formatSlackPayload, formatDiscordPayload, NotificationPayload } from "../../lib/notifications";
+import { formatSlackPayload, formatDiscordPayload, type NotificationPayload } from "../../lib/notifications";
 
 // Posts X-Coin news to Slack and Discord from the server, so no page ever needs
 // a key or a posting link. Hosts only: every caller is a host page.
