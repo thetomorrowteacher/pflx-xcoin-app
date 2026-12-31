@@ -52,6 +52,11 @@ const ALLOWED_ORIGINS = [
   "https://pflx-xcoin-app.vercel.app",
   "https://www.prototypeflx.com",
   "https://prototypeflx.com",
+  // PFLX apps on Cloudflare
+  "https://pathways.prototypeflx.com",
+  "https://arena.prototypeflx.com",
+  "https://xcoin.prototypeflx.com",
+  "https://darkcampus.prototypeflx.com",
 ];
 
 function isAllowedOrigin(origin: string | null): boolean {

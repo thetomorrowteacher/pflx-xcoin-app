@@ -8,7 +8,7 @@ const TK = "pflx_auth_v1";
 
 export type PflxWho = { id: string; brand: string; name: string; role: string };
 
-const ORIGINS = [/^https:\/\/(www\.)?prototypeflx\.com$/, /^https:\/\/pflx-[a-z0-9-]+(-[a-z0-9-]+)*\.vercel\.app$/, /^https:\/\/x-live[a-z0-9-]*\.vercel\.app$/, /^https:\/\/thetomorrowteacher\.github\.io$/, /^http:\/\/localhost(:\d+)?$/];
+const ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?prototypeflx\.com$/, /^https:\/\/pflx-[a-z0-9-]+(-[a-z0-9-]+)*\.vercel\.app$/, /^https:\/\/x-live[a-z0-9-]*\.vercel\.app$/, /^https:\/\/thetomorrowteacher\.github\.io$/, /^http:\/\/localhost(:\d+)?$/];
 export function isPflxOrigin(o: string): boolean { return ORIGINS.some((r) => r.test(String(o || ""))); }
 
 async function call(body: Record<string, unknown>): Promise<any> {
