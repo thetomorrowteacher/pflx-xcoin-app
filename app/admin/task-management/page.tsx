@@ -509,7 +509,7 @@ export default function TaskManagement() {
 
   // Fetch DarkCampus channels for X-Bot notification targeting
   useEffect(() => {
-    const dcUrl = process.env.NEXT_PUBLIC_DARKCAMPUS_URL || "https://pflx-darkcampus.vercel.app";
+    const dcUrl = process.env.NEXT_PUBLIC_DARKCAMPUS_URL || "https://pflx-darkcampus.prototypeflx.workers.dev";
     fetch(`${dcUrl}/api/channels`)
       .then(res => res.ok ? res.json() : { channels: [] })
       .then(data => {

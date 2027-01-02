@@ -58,6 +58,11 @@ const ALLOWED_ORIGINS = [
   "https://arena.prototypeflx.com",
   "https://xcoin.prototypeflx.com",
   "https://darkcampus.prototypeflx.com",
+  "https://pflx-platform.prototypeflx.workers.dev",
+  "https://pflx-battle-arena.prototypeflx.workers.dev",
+  "https://pflx-pathway-portal.prototypeflx.workers.dev",
+  "https://pflx-xcoin-app.prototypeflx.workers.dev",
+  "https://pflx-darkcampus.prototypeflx.workers.dev",
 ];
 
 function isAllowedOrigin(origin: string | null): boolean {
@@ -305,7 +310,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Missing type or title" }, { status: 400, headers: CORS });
       }
 
-      const dcUrl = process.env.DARKCAMPUS_URL || "https://pflx-darkcampus.vercel.app";
+      const dcUrl = process.env.DARKCAMPUS_URL || "https://pflx-darkcampus.prototypeflx.workers.dev";
       try {
         const res = await fetch(`${dcUrl}/api/xbot-notify`, {
           method: "POST",

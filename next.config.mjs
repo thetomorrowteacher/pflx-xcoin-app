@@ -10,10 +10,8 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
-  // Server-side only env vars (never sent to browser)
-  env: {
-    GEMINI_API_KEY: process.env.GEMINI_API_KEY || "AIzaSyCOSOIT40FLTNk5_8LTmX_rEiPs56amn7I",
-  },
+  // GEMINI_API_KEY is read at run time from the host's secrets (Vercel env / Worker secret).
+  // No fallback key here: it would be built into the server bundle.
   // Allow iframe embedding in PFLX Platform
   async headers() {
     return [

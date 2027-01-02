@@ -11,9 +11,10 @@ export async function GET(req: Request) {
 
   try {
     // Call the scan-comms endpoint
-    const baseUrl = process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : "https://pflx-xcoin-app.vercel.app";
+    // Own address: XCOIN_BASE_URL if set, else Vercel's VERCEL_URL, else the address this call came in on.
+    // (On Cloudflare the Worker's Cron Trigger calls /api/scan-comms directly; see custom-worker.js.)
+    const baseUrl = process.env.XCOIN_BASE_URL
+      || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : new URL(req.url).origin);
 
     const res = await fetch(`${baseUrl}/api/scan-comms`, {
       method: "POST",
