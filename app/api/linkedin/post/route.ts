@@ -3,6 +3,7 @@
 // Body: { playerId, text, url? }
 // GET  /api/linkedin/post?playerId=... — connection status check.
 import { NextRequest, NextResponse } from "next/server";
+import { caller } from "../../../lib/caller";
 import { getStoredToken, LI_CLIENT_ID } from "../lib";
 
 export async function GET(req: NextRequest) {
@@ -15,6 +16,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const { playerId, text, url } = await req.json();
+  const who = caller(req);
+  if (who && who.id !== playerId) {
+    return NextResponse.json({ error: "You can only post to your own LinkedIn." }, { status: 403 });
+  }
   if (!playerId || !text) {
     return NextResponse.json({ error: "Missing playerId or text" }, { status: 400 });
   }

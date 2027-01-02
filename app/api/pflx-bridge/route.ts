@@ -41,6 +41,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "../../lib/supabaseClient";
+import { caller } from "../../lib/caller";
 import { publishEvent, loadEvents, PflxAppId, PflxEventType } from "../../lib/pflx-events";
 
 // ── CORS allowlist ───────────────────────────────────────────────────────
@@ -121,6 +122,26 @@ export async function OPTIONS(req: NextRequest) {
   return NextResponse.json({}, { headers: corsHeaders(req) });
 }
 
+// What any player may see about another.
+function publicPlayer(u: Record<string, unknown>) {
+  return {
+    id: u.id,
+    name: u.name,
+    brandName: u.brandName,
+    avatar: u.avatar,
+    image: u.image || undefined,
+    xcoin: u.xcoin,
+    totalXcoin: u.totalXcoin,
+    digitalBadges: u.digitalBadges,
+    level: u.level,
+    rank: u.rank,
+    cohort: u.cohort,
+    pathway: u.pathway,
+    badgeCounts: u.badgeCounts,
+    studioId: u.studioId,
+  };
+}
+
 // ── GET: Read shared data ─────────────────────────────────────────────────
 export async function GET(req: NextRequest) {
   const action = req.nextUrl.searchParams.get("action");
@@ -133,22 +154,7 @@ export async function GET(req: NextRequest) {
       const users = (data?.data as Record<string, unknown>[]) || [];
       const players = users
         .filter((u) => u.role === "player")
-        .map((u) => ({
-          id: u.id,
-          name: u.name,
-          brandName: u.brandName,
-          avatar: u.avatar,
-          image: u.image || undefined,
-          xcoin: u.xcoin,
-          totalXcoin: u.totalXcoin,
-          digitalBadges: u.digitalBadges,
-          level: u.level,
-          rank: u.rank,
-          cohort: u.cohort,
-          pathway: u.pathway,
-          badgeCounts: u.badgeCounts,
-          studioId: u.studioId,
-        }));
+        .map(publicPlayer);
       return NextResponse.json({ players }, { headers: CORS });
     }
 
@@ -160,6 +166,9 @@ export async function GET(req: NextRequest) {
       const users = (data?.data as Record<string, unknown>[]) || [];
       const user = users.find((u) => (u.id as string) === id);
       if (!user) return NextResponse.json({ error: "Player not found" }, { status: 404, headers: CORS });
+      // The full record is for the player and for hosts. Everyone else gets the public part.
+      const who = caller(req);
+      if (who && !who.isHost && who.id !== id) return NextResponse.json({ player: publicPlayer(user) }, { headers: CORS });
       return NextResponse.json({ player: user }, { headers: CORS });
     }
 
@@ -176,7 +185,10 @@ export async function GET(req: NextRequest) {
     // ── Recent submissions ────────────────────────────────────────────
     if (action === "submissions") {
       const { data } = await supabase.from("app_data").select("data").eq("key", "submissions").single();
-      const subs = ((data?.data as Record<string, unknown>[]) || []).slice(-50).reverse();
+      const who = caller(req);
+      const subs = ((data?.data as Record<string, unknown>[]) || [])
+        .filter((s) => !who || who.isHost || s.playerId === who.id || s.userId === who.id)
+        .slice(-50).reverse();
       return NextResponse.json({ submissions: subs }, { headers: CORS });
     }
 
@@ -193,6 +205,11 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const action = body.action;
+    // Players report only their own events and XC. Hosts may act for anyone.
+    const who = caller(req);
+    if (who && !who.isHost && body.playerId && body.playerId !== who.id) {
+      return NextResponse.json({ error: "You can only update your own account" }, { status: 403, headers: CORS });
+    }
 
     // ── Publish cross-app event ─────────────────────────────────────
     if (action === "event") {
@@ -292,7 +309,12 @@ export async function POST(req: NextRequest) {
       try {
         const res = await fetch(`${dcUrl}/api/xbot-notify`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          // Pass on who is asking, so DarkCampus can check them too.
+          headers: {
+            "Content-Type": "application/json",
+            "x-pflx-session": req.headers.get("x-pflx-session") || "",
+            "x-pflx-token": req.headers.get("x-pflx-token") || "",
+          },
           body: JSON.stringify({ type, title, description, postedBy, xc, badges, url, channels }),
         });
         const data = await res.json();

@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 
     const res = await fetch(`${baseUrl}/api/scan-comms`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + (cronSecret || "") },
       body: JSON.stringify({ source: "both" }),
     });
 
