@@ -20,6 +20,9 @@ supports Next 14). Vercel keeps serving the live app until the Cloudflare copy p
 ## Secrets (Worker > Settings > Variables and Secrets; never in git)
 Needed for the student data lock: `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `PFLX_REQUIRE_SIGNIN` (leave unset until told),
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
-Needed for features: `GEMINI_API_KEY` (AI task tools; use a NEW key), `ANTHROPIC_API_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`
-(Discord), `SLACK_BOT_TOKEN` (Slack), `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_WEBHOOK_SECRET`, `EMAIL_INTERNAL_SECRET` (email),
+Needed for features: `GEMINI_API_KEY` (AI task tools; use a NEW key), `ANTHROPIC_API_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`,
+`DISCORD_WEBHOOK_URL` (Discord posts; NEW link), `SLACK_BOT_TOKEN`, `SLACK_WEBHOOK_URL` (Slack; optional link), `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_WEBHOOK_SECRET`, `EMAIL_INTERNAL_SECRET` (email),
 `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` (LinkedIn sign-in).
+
+New Slack, Discord and Gemini keys: make each once, enter it on every Worker that uses it (and the Supabase relay for
+Slack/Discord), test a post from each place, and only then cancel the old key.
