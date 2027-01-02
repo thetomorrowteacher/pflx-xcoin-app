@@ -23,7 +23,8 @@ export async function middleware(request: NextRequest) {
   }
 
   const headers = new Headers(request.headers);
-  for (const k of ["x-pflx-who-id", "x-pflx-who-brand", "x-pflx-who-host"]) headers.delete(k);
+  // Blanked, not deleted: the Cloudflare build passes on changed headers but not removed ones.
+  for (const k of ["x-pflx-who-id", "x-pflx-who-brand", "x-pflx-who-host"]) headers.set(k, "");
   const who = await whoIs(request.headers);
   if (required()) {
     const no = refuse(ruleFor(path, request.method), who, isCron(request.headers));

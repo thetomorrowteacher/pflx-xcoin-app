@@ -1,0 +1,27 @@
+// X-Coin on Cloudflare Workers (OpenNext 1.6.x, the last line that supports Next 14).
+// Build: npm run cf:build; deploy: npm run cf:deploy. See docs/CLOUDFLARE.md.
+// Secrets (Worker > Settings > Variables and Secrets), never in this file.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pflx-xcoin-app",
+  "main": "custom-worker.js",
+  // Kept at the OpenNext 1.6 era: newer dates make process.chdir throw in its handler.
+  "compatibility_date": "2025-08-15",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // Same time as the old vercel.json cron (UTC). Keep in step with JOBS in custom-worker.js.
+  "triggers": { "crons": ["0 */4 * * *"] },
+  // Public values only.
+  "vars": {
+    "SUPABASE_URL": "https://hyxiagexyptzvetqjmnj.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://hyxiagexyptzvetqjmnj.supabase.co",
+    "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh5eGlhZ2V4eXB0enZldHFqbW5qIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwODM4MTYsImV4cCI6MjA4OTY1OTgxNn0.hqHVlRu775dZfJrKxSFMNEPhANu5EFm7gJpaJ3RnbnY",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh5eGlhZ2V4eXB0enZldHFqbW5qIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwODM4MTYsImV4cCI6MjA4OTY1OTgxNn0.hqHVlRu775dZfJrKxSFMNEPhANu5EFm7gJpaJ3RnbnY",
+    "XCOIN_BASE_URL": "https://pflx-xcoin-app.prototypeflx.workers.dev",
+    "DARKCAMPUS_URL": "https://pflx-darkcampus.prototypeflx.workers.dev"
+  },
+  // Branch previews (opennextjs-cloudflare upload) need this block.
+  "previews": {}
+}

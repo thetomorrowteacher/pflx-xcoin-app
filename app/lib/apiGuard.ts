@@ -17,7 +17,9 @@ export type Who = { id: string; role: string; brand: string; isHost: boolean };
 const HOST = /^(admin|host|master|instructor)$/i;
 
 export function ruleFor(path: string, method: string): Rule {
-  const r = RULES[path.replace(/\/+$/, "")];
+  let p = path;
+  try { p = decodeURIComponent(path); } catch { return "host"; }
+  const r = RULES[p.replace(/\/+$/, "")];
   return (r && r[method === "HEAD" ? "GET" : (method as "GET")]) || "player";
 }
 

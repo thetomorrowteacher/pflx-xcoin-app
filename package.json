@@ -9,7 +9,11 @@
     "start": "next start",
     "lint": "next lint",
     "electron:dev": "concurrently \"next dev\" \"electron .\"",
-    "electron:build": "next build && electron-builder"
+    "electron:build": "next build && electron-builder",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:deploy": "opennextjs-cloudflare deploy",
+    "cf:upload": "opennextjs-cloudflare upload",
+    "cf:dev": "opennextjs-cloudflare build && wrangler dev"
   },
   "dependencies": {
     "@supabase/auth-helpers-nextjs": "^0.8.7",
@@ -17,7 +21,7 @@
     "clsx": "^2.0.0",
     "date-fns": "^2.30.0",
     "framer-motion": "^10.16.4",
-    "next": "14.1.0",
+    "next": "14.2.35",
     "papaparse": "^5.4.1",
     "react": "^18",
     "react-dom": "^18",
@@ -27,7 +31,8 @@
     "tailwind-merge": "^2.1.0",
     "tweetnacl": "^1.0.3",
     "zod": "^3.22.4",
-    "zustand": "^4.4.7"
+    "zustand": "^4.4.7",
+    "@opennextjs/cloudflare": "1.6.0"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -39,10 +44,11 @@
     "electron-builder": "^24.9.1",
     "electron-serve": "^1.2.0",
     "eslint": "^8",
-    "eslint-config-next": "14.1.0",
+    "eslint-config-next": "14.2.35",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.1",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": ">=18.0.0"
