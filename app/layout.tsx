@@ -31,6 +31,8 @@ export default function RootLayout({
       <Script id="pflx-app-key" strategy="beforeInteractive">
         {`window.PFLX_APP_KEY = 'xcoin';`}
       </Script>
+      {/* Signed-in database sessions: must load before anything reads or saves data */}
+      <Script id="pflx-db-pass" src="/pflx-db-pass.js" strategy="beforeInteractive" />
       <Script
         src="https://pflx-pathway-portal.vercel.app/pflx-app-bootstrap.js"
         strategy="beforeInteractive"
